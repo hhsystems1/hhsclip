@@ -1,4 +1,10 @@
 faster-whisper>=1.0.0
 numpy>=1.26
 yt-dlp>=2024.1.1
+# Face-aware captions (face_place.py): YuNet face detection. Optional —
+# the clipper falls back to centre crop + bottom captions without it.
+# The model file models/face_detection_yunet_2023mar.onnx is NOT
+# installed by pip; copy it next to models/ggml-tiny.bin (both are
+# local downloads, never committed).
+opencv-python-headless>=4.10
 # Slice 2 posters use stdlib urllib only — no `requests` needed.

@@ -7,6 +7,12 @@ it locally with faster-whisper, scores moments, cuts the top N into
 9:16 vertical clips with burned-in captions, and writes a clips.json
 manifest for the approval queue.
 
+Captions are face-aware (see face_place.py): the 9:16 crop follows
+the active speaker's face, and the caption band (bottom / top /
+letterbox strip) is chosen so the words never sit on the face. When
+face detection is unavailable the clipper falls back to the old
+centre crop + bottom captions.
+
 Modes (--mode gameplay|talking|auto, default auto):
 - gameplay: audio-energy spikes + excited speech (game streams).
 - talking: transcript-based scoring for talking-head video — hooks,
@@ -45,6 +51,8 @@ import sys
 import wave
 from datetime import datetime, timezone
 from pathlib import Path
+
+import face_place
 
 EXCITEMENT = {
     "let's go": 3, "lets go": 3, "oh my god": 3, "omg": 3, "no way": 3,
@@ -696,19 +704,57 @@ def draft_copy(w, idx, mode="gameplay"):
     return title, desc, tags
 
 
-def cut_clip(src, w, out_mp4, srt_path, width, height):
+def caption_style(placement):
+    """ASS force_style for burned-in captions.
+
+    PlayResX/PlayResY MUST match the 720x1280 output frame. Without
+    them libass renders the SRT at its default PlayRes 384x288, so
+    FontSize=22 and MarginV=110 scale up ~4.4x: the text comes out
+    ~90 px tall, two lines spanning the whole width, sitting on the
+    speaker's mouth — exactly the bug this slice fixes. With PlayRes
+    set, FontSize and MarginV are real output pixels and the
+    face_place geometry (bottom band y 1110-1170, clear of the face)
+    is what actually renders. See tests/test_face_place.py.
+    """
+    return ("FontSize=22,PrimaryColour=&HFFFFFF&,OutlineColour=&H000000&,"
+            f"BorderStyle=1,Outline=2,Alignment={placement['alignment']},"
+            f"MarginV={placement['margin_v']},"
+            "PlayResX=720,PlayResY=1280")
+
+
+def cut_clip(src, w, out_mp4, srt_path, width, height, placement=None):
+    """Cut one 9:16 clip. `placement` is a face_place dict (or None for
+    the old behaviour): the crop is centred on the active speaker's
+    face instead of the frame centre, and captions go in the band
+    that does not overlap the face — bottom, top, or a letterbox strip
+    below the picture when the face fills the frame."""
+    placement = placement or face_place.choose_placement(None, width, height)
     vf_parts = []
     if width and height and width >= height * 9 / 16:
-        vf_parts.append("crop=ih*9/16:ih")
+        cw = face_place.crop_width(height)
+        # Explicit crop x (even, yuv420-safe); None means frame centre.
+        cx = placement.get("crop_x")
+        if cx is None:
+            cx = max(0, (width - cw) // 2)
+        cx = max(0, min(width - cw, int(cx) // 2 * 2))
+        vf_parts.append(f"crop={cw}:{height}:{cx}:0")
     else:
         vf_parts.append("scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280")
-    vf_parts.append("scale=720:1280")
+    if placement.get("pad_bottom"):
+        # Face fills the frame: shrink the picture (keeping 9:16) and
+        # put the words in a black strip below it, never on the face.
+        pic_h = 1280 - placement["pad_bottom"]
+        pic_w = pic_h * 9 // 16
+        pad_x = (720 - pic_w) // 2
+        vf_parts.append(
+            f"scale={pic_w}:{pic_h},pad=720:1280:{pad_x}:0:black")
+    else:
+        vf_parts.append("scale=720:1280")
     vf_parts.append("fps=30")
     if srt_path:
         esc = str(srt_path).replace("'", r"\'").replace(":", r"\:")
-        style = ("FontSize=22,PrimaryColour=&HFFFFFF&,OutlineColour=&H000000&,"
-                 "BorderStyle=1,Outline=2,Alignment=2,MarginV=110")
-        vf_parts.append(f"subtitles='{esc}':force_style='{style}'")
+        vf_parts.append(
+            f"subtitles='{esc}':force_style='{caption_style(placement)}'")
     vf = ",".join(vf_parts)
     cmd = ["ffmpeg", "-y", "-v", "error", "-ss", str(round(w["start"], 3)),
            "-t", str(round(w["end"] - w["start"], 3)), "-i", str(src),
@@ -865,6 +911,8 @@ def main():
     print(f"Picked {len(picked)} clips (of {len(windows)} windows)")
 
     clips = []
+    landscape = bool(info["width"] and info["height"]
+                     and info["width"] >= info["height"] * 9 / 16)
     for i, w in enumerate(picked, 1):
         clip_id = f"clip-{i:02d}"
         srt = write_clip_srt(words, w["start"], w["end"], job_dir / f"{clip_id}.srt") \
@@ -872,7 +920,19 @@ def main():
         mp4 = job_dir / f"{clip_id}.mp4"
         print(f"[{i}/{len(picked)}] {fmt_mmss(w['start'])}–{fmt_mmss(w['end'])} "
               f"score={w['score']} ({w['reason']})")
-        cut_clip(src, w, mp4, srt, info["width"], info["height"])
+        # Face-aware crop + caption band (landscape sources only — the
+        # placement math assumes the 9:16 centre-crop path). Any
+        # failure here falls back to the old placement, never the job.
+        if landscape:
+            placement, face_diag = face_place.placement_for_window(
+                src, w["start"], w["end"], info["width"], info["height"])
+            print(f"  face: {face_diag['method']} band={placement['band']} "
+                  f"crop_x={placement['crop_x']}")
+        else:
+            placement = face_place.choose_placement(None, info["width"],
+                                                    info["height"])
+            face_diag = {"method": "default (portrait source)"}
+        cut_clip(src, w, mp4, srt, info["width"], info["height"], placement)
         title, desc, tags = draft_copy(w, i, mode)
         clips.append({
             "id": clip_id, "job": job_dir.name, "rank": i,
@@ -886,6 +946,10 @@ def main():
             "srt": f"{clip_id}.srt" if srt else None,
             "draft_title": title, "draft_description": desc,
             "draft_hashtags": tags, "status": "pending",
+            "face": {"band": placement["band"],
+                     "crop_x": placement["crop_x"],
+                     "face_out": placement["face_out"],
+                     "method": face_diag["method"]},
         })
 
     # Manifest lists clips best-first (rank = score rank); file names stay
