@@ -116,6 +116,8 @@ class ExportReviewTest(unittest.TestCase):
         self.assertEqual(review["job"], "job-demo")
         self.assertIn("HansRosling_2014S.mp4", review["title"])
         self.assertNotIn("ingest", review)
+        # when the snapshot was made, so a stale page can be told apart
+        self.assertRegex(review["exported_utc"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
         self.assertEqual(len(review["clips"]), 2)
         c1 = review["clips"][0]
         self.assertEqual(c1["id"], "clip-01")
@@ -176,3 +178,20 @@ class ExportReviewTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReviewPageTextTest(unittest.TestCase):
+    """The pages never print "score null" and the client page shows the
+    owner's own decision (Codex review of the Dec 8 dashboard evidence)."""
+
+    def test_no_raw_score_interpolation(self):
+        for name in ("dashboard.html", "review.html", "reviewer.html"):
+            text = (REPO / name).read_text(encoding="utf-8")
+            self.assertNotIn("score ${c.score}", text, name)
+            self.assertIn("function scoreText(score)", text, name)
+
+    def test_review_page_shows_owner_status(self):
+        text = (REPO / "review.html").read_text(encoding="utf-8")
+        self.assertIn("${ownerLine(c)}", text)
+        self.assertIn("c.status === 'approved'", text)
+

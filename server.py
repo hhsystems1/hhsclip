@@ -104,6 +104,8 @@ def build_review_json(job):
         "title": f"Review clips — {src}",
         "source": src,
         "created_utc": job.get("created_utc", ""),
+        # When this snapshot was made: the clips' statuses are as of then.
+        "exported_utc": utc_now(),
         "mode": job.get("mode", ""),
         "clips": clips,
     }

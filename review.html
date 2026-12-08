@@ -247,6 +247,8 @@ let videoBase = '';              // prefix for clip files, set by load()
 function escapeHtml(s) { return String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
 function escapeAttr(s) { return escapeHtml(s).replace(/"/g, '&quot;'); }
 function mmss(s) { return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(Math.floor(s % 60)).padStart(2, '0'); }
+// A clip picked or cut by hand has no score; show nothing rather than "score null".
+function scoreText(score) { const n = typeof score === 'number' ? score : (typeof score === 'string' && score.trim() !== '' ? Number(score) : NaN); return Number.isFinite(n) ? ' · score ' + n : ''; }
 function showToast(msg, kind) {
   toast.textContent = msg;
   toast.className = 'toast' + (kind ? ' ' + kind : '');
@@ -301,6 +303,15 @@ function decisionLine(c) {
   return `<div class="decision ${d.sent}"><b>Changes asked — ${escapeHtml(d.reason)}.</b> “${escapeHtml(d.note)}”<br>${escapeHtml(how)}</div>`;
 }
 
+// The owner's own decision when this page was exported (review.json
+// "status"). It is shown beside, never instead of, the client's decision:
+// the client still approves or asks for changes on every clip.
+function ownerLine(c) {
+  if (c.status === 'approved') return '<div class="decision local"><b>Helping Hands Systems approved this clip</b> before sending it to you.</div>';
+  if (c.status === 'rejected') return '<div class="decision local"><b>Helping Hands Systems set this clip aside</b> before sending it to you.</div>';
+  return '';
+}
+
 function renderList() {
   const list = document.getElementById('list');
   list.innerHTML = '';
@@ -312,11 +323,12 @@ function renderList() {
     card.innerHTML = `
       <video src="${escapeAttr(videoBase + c.video)}" controls playsinline preload="metadata"></video>
       <div class="body">
-        <div class="meta">${mmss(c.start)}–${mmss(c.end)} · ${c.duration}s · score ${c.score}</div>
+        <div class="meta">${mmss(c.start)}–${mmss(c.end)} · ${c.duration}s${scoreText(c.score)}</div>
         <span class="badge ${d ? (d.decision === 'approved' ? 'approved' : 'changes') : 'pending'}">${d ? (d.decision === 'approved' ? 'APPROVED' : 'CHANGES ASKED') : 'PENDING'}</span>
         <p class="title">${escapeHtml(c.title)}</p>
         <p class="reason">${escapeHtml(c.reason)}</p>
         ${c.excerpt ? `<p class="excerpt">“${escapeHtml(c.excerpt)}”</p>` : ''}
+        ${ownerLine(c)}
         ${decisionLine(c)}
         <div class="actions">
           <button class="approve">✓ Approve</button>
@@ -332,7 +344,7 @@ function renderList() {
 function render() {
   main.innerHTML = `
     <h2>${escapeHtml(data.title || 'Review clips')}</h2>
-    <p class="sub">${escapeHtml(data.source || '')}${data.mode ? ' · ' + escapeHtml(data.mode) + ' mode' : ''} · ${data.clips.length} clips</p>
+    <p class="sub">${escapeHtml(data.source || '')}${data.mode ? ' · ' + escapeHtml(data.mode) + ' mode' : ''} · ${data.clips.length} clips${data.exported_utc ? ' · page made ' + escapeHtml(data.exported_utc) : ''}</p>
     <div class="counts" id="counts"></div>
     <div id="list"></div>`;
   renderCounts();

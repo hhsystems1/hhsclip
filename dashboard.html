@@ -334,6 +334,8 @@ async function loadMe() {
 function escapeHtml(s) { return String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
 function escapeAttr(s) { return escapeHtml(s).replace(/"/g, '&quot;'); }
 function mmss(s) { return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(Math.floor(s % 60)).padStart(2, '0'); }
+// A clip picked or cut by hand has no score; show nothing rather than "score null".
+function scoreText(score) { const n = typeof score === 'number' ? score : (typeof score === 'string' && score.trim() !== '' ? Number(score) : NaN); return Number.isFinite(n) ? ' · score ' + n : ''; }
 function shortSrc(src) { return (src || '').split('/').pop() || src || '(unknown source)'; }
 
 async function loadConfig() {
@@ -515,7 +517,7 @@ async function renderQueue(jobId) {
     card.innerHTML = `
       <video src="${c.video_url}" controls playsinline preload="metadata"></video>
       <div class="body">
-        <div class="meta">${c.job} · ${mmss(c.start)}–${mmss(c.end)} · ${c.duration}s · score ${c.score} · ${c.mode ? escapeHtml(c.mode) + ' mode' : ''}</div>
+        <div class="meta">${c.job} · ${mmss(c.start)}–${mmss(c.end)} · ${c.duration}s${scoreText(c.score)} · ${c.mode ? escapeHtml(c.mode) + ' mode' : ''}</div>
         <span class="badge ${c.status}">${c.status.toUpperCase()}</span>
         <p class="title">${escapeHtml(c.draft_title)}</p>
         <p class="reason">${escapeHtml(c.reason)}</p>

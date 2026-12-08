@@ -240,6 +240,8 @@ let dlgClip = null, dlgReason = '';
 function escapeHtml(s) { return String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
 function escapeAttr(s) { return escapeHtml(s).replace(/"/g, '&quot;'); }
 function mmss(s) { return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(Math.floor(s % 60)).padStart(2, '0'); }
+// A clip picked or cut by hand has no score; show nothing rather than "score null".
+function scoreText(score) { const n = typeof score === 'number' ? score : (typeof score === 'string' && score.trim() !== '' ? Number(score) : NaN); return Number.isFinite(n) ? ' · score ' + n : ''; }
 function showToast(msg, kind) {
   toast.textContent = msg;
   toast.className = 'toast' + (kind ? ' ' + kind : '');
@@ -294,7 +296,7 @@ function render() {
     card.innerHTML = `
       <video src="${escapeAttr(c.video_url)}" controls playsinline preload="metadata"></video>
       <div class="body">
-        <div class="meta">${escapeHtml(c.source ? c.source.split('/').pop() : c.job)} · ${mmss(c.start)}–${mmss(c.end)} · ${c.duration}s · score ${c.score}</div>
+        <div class="meta">${escapeHtml(c.source ? c.source.split('/').pop() : c.job)} · ${mmss(c.start)}–${mmss(c.end)} · ${c.duration}s${scoreText(c.score)}</div>
         <span class="badge ${badge}">${label}</span>
         <p class="title">${escapeHtml(c.draft_title)}</p>
         <p class="reason">${escapeHtml(c.reason)}</p>
