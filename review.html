@@ -324,7 +324,7 @@ function renderList() {
       <video src="${escapeAttr(videoBase + c.video)}" controls playsinline preload="metadata"></video>
       <div class="body">
         <div class="meta">${mmss(c.start)}–${mmss(c.end)} · ${c.duration}s${scoreText(c.score)}</div>
-        <span class="badge ${d ? (d.decision === 'approved' ? 'approved' : 'changes') : 'pending'}">${d ? (d.decision === 'approved' ? 'APPROVED' : 'CHANGES ASKED') : 'PENDING'}</span>
+        <span class="badge ${d ? (d.decision === 'approved' ? 'approved' : 'changes') : 'pending'}">${d ? (d.decision === 'approved' ? 'YOU APPROVED' : 'YOU ASKED FOR CHANGES') : 'YOUR REVIEW: PENDING'}</span>
         <p class="title">${escapeHtml(c.title)}</p>
         <p class="reason">${escapeHtml(c.reason)}</p>
         ${c.excerpt ? `<p class="excerpt">“${escapeHtml(c.excerpt)}”</p>` : ''}

@@ -194,4 +194,7 @@ class ReviewPageTextTest(unittest.TestCase):
         text = (REPO / "review.html").read_text(encoding="utf-8")
         self.assertIn("${ownerLine(c)}", text)
         self.assertIn("c.status === 'approved'", text)
+        # the client's badge is labelled as the client's own decision
+        self.assertIn("YOUR REVIEW: PENDING", text)
+        self.assertNotIn(": 'PENDING'}", text)
 
